@@ -1,4 +1,4 @@
-import {games,teams,rounds,possible,remaining} from './model.js'
+import {games,teams,rounds,possible,remaining,togglePick} from './model.js'
 const $=s=>document.querySelector(s)
 const main=$('main'), modal=$('dialog')
 const logos=[0,61,254,87,154,251,2633,2390,252,84,2641,2294,68]
@@ -43,10 +43,10 @@ function bracket(){
  else if(!entry)bar+='<a href="#board">View leaderboard →</a>'
  function game(g){
   const options=possible(g,path)
-  const can=editing&&g.round>=start&&options.every(Boolean)
   const champ=path.C
   const rows=options.map((seed,i)=>{
    const selected=seed&&path[g.id]===seed
+   const can=editing&&g.round>=start&&(selected||options.every(Boolean))
    const outcome=selected&&results[g.id]?(results[g.id]===seed?'win':'loss'):selected?'picked':''
    const from=g.slots[i]
    const hint=typeof from==='string'&&from.startsWith('F')?possible(games.find(x=>x.id===from),path).map(s=>teams[s]).join(' / '):'Winner of '+from
@@ -67,10 +67,7 @@ function bracket(){
  }
  document.querySelectorAll('.team:enabled').forEach(button=>button.onclick=()=>{
   const {id,seed}=button.dataset
-  draft[id]=Number(seed)
-  for(const g of remaining(start)){
-   if(!possible(g,{...results,...draft}).includes(draft[g.id]))delete draft[g.id]
-  }
+  draft=togglePick(draft,results,start,id,Number(seed))
   update()
  })
  $('#reset').onclick=()=>{draft={};update()}
@@ -96,12 +93,15 @@ function submit(){
   }catch(error){$('[role=alert]').textContent=error.message;$('dialog .primary').disabled=false}
  }
 }
+function gameCount(count){
+ return count+' '+(count===1?'game':'games')
+}
 function board(){
  const perfect=state.entries.filter(e=>e.perfect).sort((a,b)=>a.start-b.start)
  const leaders=perfect.filter(e=>e.start===perfect[0].start)
  const entries=state.entries.filter(e=>e.start===filter).sort((a,b)=>b.hits-a.hits)
  const summary=leaders.length?leaders[0].total+' / '+leaders[0].total+' — '+leaders.map(e=>esc(e.name)).join(', '):'No completed perfect brackets yet.'
- main.innerHTML=`<div class="bar"><select aria-label="Challenge">${labels.map((l,i)=>`<option value="${i}" ${filter===i?'selected':''}>${l} · ${remaining(i).length} games</option>`).join('')}</select><button id="refresh">Refresh</button></div><div class="panel"><h2>Longest perfect prediction</h2><p>${summary}</p><hr><h2>${labels[filter]}</h2>${entries.map((e,i)=>`<div class="row"><b>${esc(e.name)}</b><span class="badge closed">${e.type}</span>${e.picks?`<span>${e.hits}/${e.played} correct · ${!e.played?'Awaiting results':e.perfect?'Perfect':e.firstMiss?'Missed '+e.firstMiss:'Still perfect'}</span><button data-index="${i}">View picks</button>`:'Picks hidden until lock'}</div>`).join('')||'<p>'+(filter>state.start?'Opens after the previous round.':'No entries yet.')+'</p>'}</div>`
+ main.innerHTML=`<div class="bar"><select aria-label="Challenge">${labels.map((l,i)=>`<option value="${i}" ${filter===i?'selected':''}>${l} · ${gameCount(remaining(i).length)}</option>`).join('')}</select><button id="refresh">Refresh</button></div><div class="panel"><h2>Longest perfect prediction</h2><p>${summary}</p><hr><h2>${labels[filter]}</h2>${entries.map((e,i)=>`<div class="row"><b>${esc(e.name)}</b><span class="badge closed">${e.type}</span>${e.picks?`<span>${e.hits}/${e.played} correct · ${!e.played?'Awaiting results':e.perfect?'Perfect':e.firstMiss?'Missed '+e.firstMiss:'Still perfect'}</span><button data-index="${i}">View picks</button>`:'Picks hidden until lock'}</div>`).join('')||'<p>'+(filter>state.start?'Opens after the previous round.':'No entries yet.')+'</p>'}</div>`
  $('select').onchange=e=>{filter=Number(e.target.value);board()}
  $('#refresh').onclick=load
  document.querySelectorAll('[data-index]').forEach(b=>b.onclick=()=>{entry=entries[b.dataset.index];bracket()})
@@ -113,7 +113,7 @@ function api(){
  $('main button').onclick=async e=>{const button=e.target;await navigator.clipboard.writeText(prompt);button.textContent='Copied ✓'}
 }
 $('#help').onclick=()=>{
- modal.innerHTML='<h2>How to play</h2><p>Choose a winner for each matchup, working left to right. On mobile, swipe across the bracket. Changing a pick clears any later picks that depend on it.</p><p>Drafts stay in this browser. Submit once per challenge before the first kickoff. Agents enter through the API.</p><p>Each correct winner earns one point. Ties share the same score. After each round, everyone can enter again for the remaining games. The longest perfect prediction goes to whoever calls the most games without a miss in one completed challenge.</p><button class="primary">Got it</button>'
+ modal.innerHTML='<h2>How to play</h2><p>Choose a winner for each matchup, working left to right. On mobile, swipe across the bracket. Click a selected team again to clear your pick. Clearing or changing a pick removes any later picks that depend on it.</p><p>Drafts stay in this browser. Submit once per challenge before the first kickoff. Agents enter through the API.</p><p>Each correct winner earns one point. Ties share the same score. After each round, everyone can enter again for the remaining games. The longest perfect prediction goes to whoever calls the most games without a miss in one completed challenge.</p><button class="primary">Got it</button>'
  $('dialog button').onclick=()=>modal.close()
  modal.showModal()
 }
