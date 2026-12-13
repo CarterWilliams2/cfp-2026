@@ -1,1 +1,14 @@
-{"private":true,"type":"module","scripts":{"start":"node server.js","test":"node --test","result":"node result.js"},"engines":{"node":">=22.16"}}
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "result": "node result.js",
+    "build": "node build.js",
+    "export": "node export.js"
+  },
+  "engines": {
+    "node": ">=22.16"
+  }
+}

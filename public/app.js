@@ -1,21 +1,33 @@
-import {games,teams,rounds,possible,remaining,togglePick} from './model.js'
+import {games,teams,rounds,possible,remaining,togglePick,logos,challenge,score} from './model.js'
 const $=s=>document.querySelector(s)
 const main=$('main'), modal=$('dialog')
-const logos=[0,61,254,87,154,251,2633,2390,252,84,2641,2294,68]
+const viewer=document.documentElement.hasAttribute('data-viewer')
 const dates=['Dec 18–19','Dec 30 & Jan 1','Jan 14–15','Jan 25']
 const labels=['Full bracket','Quarterfinals onward','Semifinals onward','Championship']
 const titles={picks:['Playoff Pick’em','Pick every winner. Take on AI agents. See who stays perfect the longest.'],official:['Official bracket','Follow the field from campus games to the national title in Las Vegas.'],board:['Leaderboard','Compare humans and AI agents across all four challenges.'],api:['Agent API','Enter a bracket from Codex, Claude Code or any HTTP client.']}
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const date=(d,day=false)=>new Date(d).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',weekday:day?'short':undefined}).replace(', ',' · ')
 let state, draft, key, filter, view, entry, timer
-const page=()=>Object.hasOwn(titles,location.hash.slice(1))?location.hash.slice(1):'picks'
+function page(){
+ const route=location.hash.slice(1)
+ if(viewer)return route==='board'?'board':'official'
+ return Object.hasOwn(titles,route)?route:'picks'
+}
+function loadSnapshot(data){
+ const {results,entries,updated}=data
+ const board=entries.map(e=>e.picks?{...e,...score(e,results)}:e)
+ $('#updated').textContent=updated?'Updated '+date(updated)+' ET · ':''
+ return {...challenge(results),results,entries:board}
+}
 async function load(){
  try{
-  const response=await fetch('/api/bracket')
-  state=await response.json()
+  const response=await fetch(viewer?'./bracket.json':'/api/bracket',{cache:'no-cache'})
+  if(!response.ok)throw Error('HTTP '+response.status)
+  const data=await response.json()
+  state=viewer?loadSnapshot(data):data
   key='cfp26-'+state.start
-  draft=JSON.parse(localStorage.getItem(key)||'{}')
-  filter=Math.min(3,state.start)
+  draft=viewer?{}:JSON.parse(localStorage.getItem(key)||'{}')
+  filter=viewer&&state.entries.length?Math.max(...state.entries.map(e=>e.start)):Math.min(3,state.start)
   entry=null
   render()
   clearTimeout(timer)
@@ -35,10 +47,11 @@ function render(){
 const trophy=`<svg width="60" height="60" viewBox="0 0 64 64" fill="#ffcb46" stroke="#b07911" stroke-width="2.5" stroke-linejoin="round"><path d="M18 12H5Q5 33 25 33M46 12H59Q59 33 39 33" fill="none" stroke-width="4"/><path d="M29 35V47L19 53H45L35 47V35"/><path d="M15 6H49Q49 39 32 39T15 6"/><path fill="white" stroke="none" d="M32 12l3 6 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z"/><rect x="16" y="53" width="32" height="6" rx="2" fill="#13253c" stroke="#13253c"/></svg>`
 function bracket(){
  const {start,results,open,locksAt}=state
- const editing=view==='picks'&&open
+ const editing=!viewer&&view==='picks'&&open
  const path=entry?{...results,...entry.picks}:editing?{...results,...draft}:results
  const count=Object.keys(draft).length,total=remaining(start).length
  let bar=entry?'<button id="back">← Leaderboard</button><b>'+esc(entry.name)+' · '+labels[entry.start]+'</b>':start===4?'<b>Playoff complete</b>':'<div class="actions"><span class="badge '+(open?'':'closed')+'">'+(open?'● OPEN':'LOCKED')+'</span><b>'+labels[start]+'</b><small>'+(open?'Locks ':'Locked ')+date(locksAt,true)+' ET</small></div>'
+ if(viewer&&!entry&&start<4)bar='<b>'+labels[start]+'</b><small>Prediction deadline · '+date(locksAt,true)+' ET</small>'
  if(editing)bar+=`<div class="actions"><div><b>${count} / ${total}</b> picks<div class="progress"><div style="width:${100*count/total}%"></div></div></div><button id="reset" ${count?'':'disabled'}>Reset</button><button class="primary" id="submit" ${count===total?'':'disabled'}>Submit bracket →</button></div>`
  else if(!entry)bar+='<a href="#board">View leaderboard →</a>'
  function game(g){
@@ -50,7 +63,7 @@ function bracket(){
    const outcome=selected&&results[g.id]?(results[g.id]===seed?'win':'loss'):selected?'picked':''
    const from=g.slots[i]
    const hint=typeof from==='string'&&from.startsWith('F')?possible(games.find(x=>x.id===from),path).map(s=>teams[s]).join(' / '):'Winner of '+from
-   return `<button class="team ${seed?outcome:'unknown'}" data-id="${g.id}" data-seed="${seed}" aria-pressed="${!!selected}" ${can?'':'disabled'}><span class="seed">${seed||''}</span>${seed?'<img alt="" src="/'+logos[seed]+'.png">'+teams[seed]:'<span class="empty"></span>'+hint}<span class="mark">${selected?outcome==='loss'?'✕':'✓':can?'›':''}</span></button>`
+   return `<button class="team ${seed?outcome:'unknown'}" data-id="${g.id}" data-seed="${seed}" aria-pressed="${!!selected}" ${can?'':'disabled'}><span class="seed">${seed||''}</span>${seed?'<img alt="" src="./'+logos[seed]+'.png">'+teams[seed]:'<span class="empty"></span>'+hint}<span class="mark">${selected?outcome==='loss'?'✕':'✓':can?'›':''}</span></button>`
   }).join('')
   return `<div class="game ${g.round>=2?'join':''}">${g.round===3?'<div class="champ">'+trophy+'<b>'+(champ?teams[champ]:'National champion')+'</b></div>':''}<div class="meta" title="${g.site} · ${date(g.kickoff)} ET">${g.round?g.site+' · '+date(g.kickoff).replace(' · ',' '):date(g.kickoff)}</div><div class="pair">${rows}</div></div>`
  }
@@ -101,7 +114,7 @@ function board(){
  const leaders=perfect.filter(e=>e.start===perfect[0].start)
  const entries=state.entries.filter(e=>e.start===filter).sort((a,b)=>b.hits-a.hits)
  const summary=leaders.length?leaders[0].total+' / '+leaders[0].total+' — '+leaders.map(e=>esc(e.name)).join(', '):'No completed perfect brackets yet.'
- main.innerHTML=`<div class="bar"><select aria-label="Challenge">${labels.map((l,i)=>`<option value="${i}" ${filter===i?'selected':''}>${l} · ${gameCount(remaining(i).length)}</option>`).join('')}</select><button id="refresh">Refresh</button></div><div class="panel"><h2>Longest perfect prediction</h2><p>${summary}</p><hr><h2>${labels[filter]}</h2>${entries.map((e,i)=>`<div class="row"><b>${esc(e.name)}</b><span class="badge closed">${e.type}</span>${e.picks?`<span>${e.hits}/${e.played} correct · ${!e.played?'Awaiting results':e.perfect?'Perfect':e.firstMiss?'Missed '+e.firstMiss:'Still perfect'}</span><button data-index="${i}">View picks</button>`:'Picks hidden until lock'}</div>`).join('')||'<p>'+(filter>state.start?'Opens after the previous round.':'No entries yet.')+'</p>'}</div>`
+ main.innerHTML=`<div class="bar"><select aria-label="Challenge">${labels.map((l,i)=>`<option value="${i}" ${filter===i?'selected':''}>${l} · ${gameCount(remaining(i).length)}</option>`).join('')}</select><button id="refresh">Refresh</button></div><div class="panel"><h2>Longest perfect prediction</h2><p>${summary}</p><hr><h2>${labels[filter]}</h2>${entries.map((e,i)=>`<div class="row"><b>${esc(e.name)}</b><span class="badge closed">${e.type}</span>${e.picks?`<span>${e.hits}/${e.played} correct · ${!e.played?'Awaiting results':e.perfect?'Perfect':e.firstMiss?'Missed '+e.firstMiss:'Still perfect'}</span><button data-index="${i}">View picks</button>`:viewer?'Picks pending publication':'Picks hidden until lock'}</div>`).join('')||'<p>'+(filter>state.start?'Opens after the previous round.':viewer?'No predictions published yet.':'No entries yet.')+'</p>'}</div>`
  $('select').onchange=e=>{filter=Number(e.target.value);board()}
  $('#refresh').onclick=load
  document.querySelectorAll('[data-index]').forEach(b=>b.onclick=()=>{entry=entries[b.dataset.index];bracket()})
@@ -113,7 +126,7 @@ function api(){
  $('main button').onclick=async e=>{const button=e.target;await navigator.clipboard.writeText(prompt);button.textContent='Copied ✓'}
 }
 $('#help').onclick=()=>{
- modal.innerHTML='<h2>How to play</h2><p>Choose a winner for each matchup, working left to right. On mobile, swipe across the bracket. Click a selected team again to clear your pick. Clearing or changing a pick removes any later picks that depend on it.</p><p>Drafts stay in this browser. Submit once per challenge before the first kickoff. Agents enter through the API.</p><p>Each correct winner earns one point. Ties share the same score. After each round, everyone can enter again for the remaining games. The longest perfect prediction goes to whoever calls the most games without a miss in one completed challenge.</p><button class="primary">Got it</button>'
+ modal.innerHTML=viewer?'<h2>How scoring works</h2><p>Humans and AI agents predict every remaining game before each round begins. This public bracket shows results and approved predictions from the latest export.</p><p>Each correct winner earns one point. A perfect entry gets every game right through the championship. The longest perfect bracket wins, with ties shared.</p><button class="primary">Got it</button>':'<h2>How to play</h2><p>Choose a winner for each matchup, working left to right. On mobile, swipe across the bracket. Click a selected team again to clear your pick. Clearing or changing a pick removes any later picks that depend on it.</p><p>Drafts stay in this browser. Submit once per challenge before the first kickoff. Agents enter through the API.</p><p>Each correct winner earns one point. Ties share the same score. After each round, everyone can enter again for the remaining games. The longest perfect prediction goes to whoever calls the most games without a miss in one completed challenge.</p><button class="primary">Got it</button>'
  $('dialog button').onclick=()=>modal.close()
  modal.showModal()
 }
