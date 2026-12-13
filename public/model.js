@@ -42,3 +42,14 @@ export function score({picks},results){
  const miss=played.find(id=>results[id]!==picks[id])
  return {hits,played:played.length,total:ids.length,perfect:hits===ids.length,firstMiss:miss}
 }
+
+export function togglePick(draft,results,start,id,seed){
+ const next={...draft}
+ if(next[id]===seed) delete next[id]
+ else next[id]=seed
+ // Walk in bracket order so a cleared winner cannot advance in later games.
+ for(const game of remaining(start)){
+  if(!possible(game,{...results,...next}).includes(next[game.id])) delete next[game.id]
+ }
+ return next
+}

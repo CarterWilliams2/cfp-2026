@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {challenge,validate,score,games} from './public/model.js'
+import {challenge,validate,score,games,togglePick} from './public/model.js'
 const picks={F1:5,F2:8,F3:6,F4:7,Q1:4,Q2:1,Q3:3,Q4:2,S1:1,S2:2,C:1}
 const entry={start:0,name:'Test',type:'AI',picks}
 test('rejects invalid paths, incomplete picks and late entries',()=>{
@@ -47,4 +47,13 @@ test('human and AI entries through four challenges',async t=>{
  assert.equal(final.open,false)
  assert.equal(final.entries.length,8)
  assert.ok(final.entries.every(e=>e.perfect))
+})
+
+test('clicking a selected winner clears only picks that depend on it',()=>{
+ const draft={...picks,S2:3,C:3}
+ const cleared=togglePick(draft,{},0,'S2',3)
+ assert.deepEqual(cleared,{F1:5,F2:8,F3:6,F4:7,Q1:4,Q2:1,Q3:3,Q4:2,S1:1})
+ assert.deepEqual(togglePick(cleared,{},0,'S2',2),{...cleared,S2:2})
+ assert.equal(togglePick(picks,{},0,'S2',2).C,1)
+ assert.deepEqual(togglePick({C:1},{S1:1,S2:2},3,'C',1),{})
 })
