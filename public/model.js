@@ -53,3 +53,5 @@ export function togglePick(draft,results,start,id,seed){
  }
  return next
 }
+
+export const logos=[0,61,254,87,154,251,2633,2390,252,84,2641,2294,68]

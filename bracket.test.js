@@ -1,3 +1,4 @@
+import {snapshot} from './snapshot.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {challenge,validate,score,games,togglePick} from './public/model.js'
@@ -56,4 +57,24 @@ test('clicking a selected winner clears only picks that depend on it',()=>{
  assert.deepEqual(togglePick(cleared,{},0,'S2',2),{...cleared,S2:2})
  assert.equal(togglePick(picks,{},0,'S2',2).C,1)
  assert.deepEqual(togglePick({C:1},{S1:1,S2:2},3,'C',1),{})
+})
+
+test('public export excludes private entrants and hides approved picks until kickoff',()=>{
+ const entries=[{...entry,privateNote:'private'},{...entry,name:'Private player'}]
+ const approvals=[{name:'Test',start:0}]
+ const kickoff=Date.parse('2026-12-19T01:00Z')
+ assert.deepEqual(snapshot({},entries,approvals,kickoff-1).entries,[{name:'Test',start:0,type:'AI'}])
+ assert.deepEqual(snapshot({},entries,approvals,kickoff).entries,[entry])
+ assert.deepEqual(snapshot({},entries,[],kickoff).entries,[])
+ assert.throws(()=>snapshot({},entries,[...approvals,...approvals]))
+ assert.throws(()=>snapshot({},entries,[{name:'Unknown',start:0}]))
+})
+test('approvals and publication deadlines are specific to a challenge',()=>{
+ const results={F1:5,F2:8,F3:6,F4:7}
+ const entries=[entry,{...entry,start:1}]
+ const approvals=[{name:'Test',start:0},{name:'Test',start:1}]
+ const now=Date.parse('2026-12-25')
+ const data=snapshot(results,entries,approvals,now)
+ assert.deepEqual(data.entries,[entry,{name:'Test',type:'AI',start:1}])
+ assert.deepEqual(snapshot(results,entries,approvals.slice(0,1),now).entries,[entry])
 })
